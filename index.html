@@ -1,0 +1,673 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="러시아어 동화를 문장별 하이라이트와 함께 TTS로 낭독해 주는 웹앱">
+<title>Говорящая сказка</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Ruslan+Display&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+  :root {
+    --ground: #FBF6EB;
+    --surface: #F2E9D6;
+    --surface-2: #EADFC6;
+    --ink: #33261A;
+    --ink-soft: #5C4A35;
+    --muted: #8B7B63;
+    --accent: #B0392A;
+    --accent-soft: rgba(176, 57, 42, 0.12);
+    --gold: #96762A;
+    --line: #DCCFAF;
+    --highlight-bg: rgba(176, 57, 42, 0.14);
+    --highlight-edge: #B0392A;
+    --shadow: 0 2px 10px rgba(51, 38, 26, 0.08);
+    --focus: #96762A;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground: #16110D;
+      --surface: #211A13;
+      --surface-2: #2B2218;
+      --ink: #EEE3CD;
+      --ink-soft: #C9B899;
+      --muted: #A3927A;
+      --accent: #E0684D;
+      --accent-soft: rgba(224, 104, 77, 0.16);
+      --gold: #D2A84E;
+      --line: #3A2F22;
+      --highlight-bg: rgba(224, 104, 77, 0.18);
+      --highlight-edge: #E0684D;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+      --focus: #D2A84E;
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground: #16110D;
+    --surface: #211A13;
+    --surface-2: #2B2218;
+    --ink: #EEE3CD;
+    --ink-soft: #C9B899;
+    --muted: #A3927A;
+    --accent: #E0684D;
+    --accent-soft: rgba(224, 104, 77, 0.16);
+    --gold: #D2A84E;
+    --line: #3A2F22;
+    --highlight-bg: rgba(224, 104, 77, 0.18);
+    --highlight-edge: #E0684D;
+    --shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+    --focus: #D2A84E;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--ground);
+    color: var(--ink);
+    font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1060px;
+    margin: 0 auto;
+    padding: 28px 20px 80px;
+  }
+
+  header.masthead {
+    text-align: center;
+    padding: 18px 0 26px;
+  }
+  .masthead h1 {
+    font-family: "Ruslan Display", "PT Serif", serif;
+    font-weight: 400;
+    font-size: clamp(2rem, 5.5vw, 3.4rem);
+    letter-spacing: 0.02em;
+    margin: 0;
+    color: var(--accent);
+    text-wrap: balance;
+  }
+  .masthead .sub {
+    margin-top: 6px;
+    font-size: 0.92rem;
+    color: var(--muted);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .masthead .rule {
+    width: 120px;
+    height: 3px;
+    margin: 16px auto 0;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    border-radius: 2px;
+  }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 22px;
+    align-items: start;
+  }
+  @media (max-width: 820px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+  }
+
+  /* ---------- controls ---------- */
+  .controls {
+    position: sticky;
+    top: 12px;
+    z-index: 5;
+    padding: 14px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .controls .group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .controls label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  select, input[type="range"] {
+    accent-color: var(--accent);
+  }
+  select {
+    font-family: inherit;
+    font-size: 0.86rem;
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 6px 8px;
+    max-width: 220px;
+  }
+  .rate-val {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    color: var(--ink-soft);
+    min-width: 3.2em;
+  }
+
+  button {
+    font-family: inherit;
+    cursor: pointer;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--ink);
+    padding: 8px 14px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    transition: background 0.15s, transform 0.06s;
+  }
+  button:hover { background: var(--line); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .sent:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  button.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #FDF8EE;
+    font-weight: 700;
+    padding: 8px 20px;
+  }
+  button.primary:hover { filter: brightness(1.08); }
+  button:disabled { opacity: 0.45; cursor: default; }
+
+  /* ---------- reader ---------- */
+  .reader {
+    padding: 26px 30px 34px;
+  }
+  .reader h2.story-title {
+    font-family: "Ruslan Display", "PT Serif", serif;
+    font-weight: 400;
+    font-size: 1.5rem;
+    color: var(--gold);
+    margin: 0 0 4px;
+    text-wrap: balance;
+  }
+  .reader .story-meta {
+    font-size: 0.8rem;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .story-text {
+    font-family: "PT Serif", Georgia, serif;
+    font-size: 1.22rem;
+    line-height: 1.95;
+    max-width: 62ch;
+  }
+  .story-text p { margin: 0 0 1.1em; }
+  .sent {
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 1px 2px;
+    transition: background 0.15s;
+  }
+  .sent:hover { background: var(--accent-soft); }
+  .sent.active {
+    background: var(--highlight-bg);
+    box-shadow: inset 3px 0 0 var(--highlight-edge);
+    padding-left: 6px;
+  }
+  .sent.done { color: var(--ink-soft); }
+  .hint {
+    font-size: 0.83rem;
+    color: var(--muted);
+    margin-top: 20px;
+    border-top: 1px dashed var(--line);
+    padding-top: 12px;
+  }
+  .warn {
+    display: none;
+    margin: 0 0 18px;
+    padding: 10px 14px;
+    font-size: 0.85rem;
+    border-radius: 8px;
+    background: var(--accent-soft);
+    color: var(--ink);
+    border: 1px solid var(--accent);
+  }
+  .warn.show { display: block; }
+
+  /* ---------- editor ---------- */
+  details.editor { margin-bottom: 18px; }
+  details.editor summary {
+    cursor: pointer;
+    padding: 12px 16px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--accent);
+    list-style: none;
+  }
+  details.editor summary::-webkit-details-marker { display: none; }
+  details.editor summary::before {
+    content: "✦ ";
+    color: var(--gold);
+  }
+  .editor-body {
+    padding: 0 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  input[type="text"], textarea {
+    font-family: inherit;
+    font-size: 0.95rem;
+    color: var(--ink);
+    background: var(--ground);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 12px;
+    width: 100%;
+  }
+  textarea {
+    font-family: "PT Serif", Georgia, serif;
+    min-height: 160px;
+    resize: vertical;
+    line-height: 1.7;
+  }
+  .editor-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* ---------- library ---------- */
+  aside.library { padding: 16px; }
+  aside.library h3 {
+    font-size: 0.82rem;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin: 0 0 12px;
+    font-weight: 700;
+  }
+  .lib-list { display: flex; flex-direction: column; gap: 8px; }
+  .lib-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--ground);
+    padding: 8px 10px;
+  }
+  .lib-item .t {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    background: none;
+    border: none;
+    padding: 2px 0;
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lib-item .t:hover { color: var(--accent); background: none; }
+  .lib-item.current { border-color: var(--gold); }
+  .lib-item .del {
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 0.9rem;
+    padding: 2px 6px;
+  }
+  .lib-item .del:hover { color: var(--accent); background: none; }
+  .lib-empty { font-size: 0.84rem; color: var(--muted); }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+
+
+<div class="wrap">
+  <header class="masthead">
+    <h1>Говорящая сказка</h1>
+    <div class="sub">러시아어 동화 낭독기</div>
+    <div class="rule"></div>
+  </header>
+
+  <div id="voiceWarn" class="warn">
+    이 브라우저에서 러시아어 음성을 찾지 못했습니다. Windows는 <b>설정 → 시간 및 언어 → 언어</b>에서 러시아어 음성 팩을, macOS는 <b>시스템 설정 → 손쉬운 사용 → 콘텐츠 말하기</b>에서 러시아어 음성을 추가한 뒤 페이지를 새로고침하세요. Chrome은 온라인 상태에서 Google русский 음성을 제공하기도 합니다.
+  </div>
+
+  <div class="layout">
+    <main>
+      <details class="editor card" id="editorBox">
+        <summary>새 동화 입력</summary>
+        <div class="editor-body">
+          <input type="text" id="titleInput" placeholder="동화 제목 (비우면 첫 문장이 제목이 됩니다)">
+          <textarea id="textInput" placeholder="여기에 러시아어 동화 텍스트를 붙여넣으세요. 강세 기호(а́, о́ …)가 있어도 그대로 두면 됩니다 — 화면에는 표시되고, 낭독 시에는 자동으로 처리됩니다."></textarea>
+          <div class="editor-actions">
+            <button class="primary" id="loadBtn">읽기 화면에 올리기</button>
+            <button id="saveBtn">저장 목록에 추가</button>
+          </div>
+        </div>
+      </details>
+
+      <div class="controls card">
+        <div class="group">
+          <button class="primary" id="playBtn">▶ 낭독</button>
+          <button id="pauseBtn" disabled>⏸ 일시정지</button>
+          <button id="stopBtn" disabled>■ 정지</button>
+        </div>
+        <div class="group">
+          <label for="voiceSel">음성</label>
+          <select id="voiceSel"></select>
+        </div>
+        <div class="group">
+          <label for="rateRange">속도</label>
+          <input type="range" id="rateRange" min="0.5" max="1.4" step="0.05" value="0.9">
+          <span class="rate-val" id="rateVal">0.90×</span>
+        </div>
+      </div>
+
+      <article class="reader card">
+        <h2 class="story-title" id="storyTitle"></h2>
+        <div class="story-meta" id="storyMeta"></div>
+        <div class="story-text" id="storyText"></div>
+        <div class="hint">문장을 클릭하면 그 문장부터 낭독합니다. 강세 기호가 붙은 텍스트도 발음 시 자동으로 정리되어 자연스럽게 읽힙니다.</div>
+      </article>
+    </main>
+
+    <aside class="library card">
+      <h3>저장된 동화</h3>
+      <div class="lib-list" id="libList"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var LS_KEY = "skazka-library-v1";
+
+  var SAMPLE = {
+    id: "sample",
+    title: "Зайчи́ха и пти́цы",
+    text: "Жила́-была́ на опу́шке ле́са ма́ленькая зайчи́ха. Ра́нним у́тром она́ вы́шла из своего́ до́мика.\n" +
+      "Вжух-вжух! Повела́ она́ ушка́ми, когда́ услы́шала пе́ние птиц. «Кака́я краси́вая пе́сня!» — поду́мала зайчи́ха.\n" +
+      "Со́лнце подняло́сь высоко́, и лес напо́лнился све́том. С тех пор ка́ждое у́тро зайчи́ха слу́шала пти́чьи голоса́."
+  };
+
+  // ---------- state ----------
+  var sentences = [];      // [{text, el}]
+  var current = -1;
+  var playing = false;
+  var paused = false;
+  var currentStoryId = null;
+  var synth = window.speechSynthesis;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var storyTitle = $("storyTitle"), storyText = $("storyText"), storyMeta = $("storyMeta");
+  var playBtn = $("playBtn"), pauseBtn = $("pauseBtn"), stopBtn = $("stopBtn");
+  var voiceSel = $("voiceSel"), rateRange = $("rateRange"), rateVal = $("rateVal");
+
+  // ---------- helpers ----------
+  function stripStress(s) {
+    // remove combining acute accent so TTS engines don't stumble
+    return s.normalize("NFD").replace(/́/g, "").normalize("NFC");
+  }
+
+  function splitSentences(paragraph) {
+    var out = [];
+    var re = /[^.!?…]+[.!?…]+[»”"')\]]*\s*|[^.!?…]+$/g;
+    var m;
+    while ((m = re.exec(paragraph)) !== null) {
+      var t = m[0].trim();
+      if (t) out.push(t);
+    }
+    return out;
+  }
+
+  // ---------- rendering ----------
+  function renderStory(story) {
+    stopAll();
+    currentStoryId = story.id || null;
+    storyTitle.textContent = story.title || "";
+    sentences = [];
+    storyText.innerHTML = "";
+    var paras = story.text.split(/\n+/);
+    var idx = 0;
+    paras.forEach(function (para) {
+      var p = document.createElement("p");
+      splitSentences(para).forEach(function (s) {
+        var span = document.createElement("span");
+        span.className = "sent";
+        span.textContent = s + " ";
+        span.tabIndex = 0;
+        (function (i) {
+          span.addEventListener("click", function () { startFrom(i); });
+          span.addEventListener("keydown", function (e) {
+            if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startFrom(i); }
+          });
+        })(idx);
+        sentences.push({ text: s, el: span });
+        p.appendChild(span);
+        idx++;
+      });
+      if (p.childNodes.length) storyText.appendChild(p);
+    });
+    storyMeta.textContent = sentences.length + "개 문장";
+    renderLibrary();
+  }
+
+  // ---------- speech ----------
+  var voices = [];
+
+  function populateVoices() {
+    voices = synth.getVoices();
+    var ru = voices.filter(function (v) { return /^ru/i.test(v.lang); });
+    var others = voices.filter(function (v) { return !/^ru/i.test(v.lang); });
+    voiceSel.innerHTML = "";
+    function addGroup(label, list) {
+      if (!list.length) return;
+      var og = document.createElement("optgroup");
+      og.label = label;
+      list.forEach(function (v) {
+        var o = document.createElement("option");
+        o.value = v.name;
+        o.textContent = v.name + " (" + v.lang + ")";
+        og.appendChild(o);
+      });
+      voiceSel.appendChild(og);
+    }
+    addGroup("러시아어 음성", ru);
+    addGroup("기타 음성", others);
+    $("voiceWarn").classList.toggle("show", voices.length > 0 && ru.length === 0);
+    if (ru.length) voiceSel.value = ru[0].name;
+  }
+
+  function selectedVoice() {
+    var name = voiceSel.value;
+    for (var i = 0; i < voices.length; i++) if (voices[i].name === name) return voices[i];
+    return null;
+  }
+
+  function setButtons() {
+    playBtn.disabled = playing && !paused;
+    pauseBtn.disabled = !playing;
+    stopBtn.disabled = !playing && current === -1;
+    pauseBtn.textContent = paused ? "⏵ 계속" : "⏸ 일시정지";
+  }
+
+  function markActive(i) {
+    sentences.forEach(function (s, j) {
+      s.el.classList.toggle("active", j === i);
+      s.el.classList.toggle("done", playing && j < i);
+    });
+    if (i >= 0 && sentences[i]) {
+      sentences[i].el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
+
+  function speakIndex(i) {
+    if (i >= sentences.length) { stopAll(); return; }
+    current = i;
+    markActive(i);
+    var u = new SpeechSynthesisUtterance(stripStress(sentences[i].text));
+    u.lang = "ru-RU";
+    var v = selectedVoice();
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.rate = parseFloat(rateRange.value);
+    u.onend = function () {
+      if (playing && !paused) speakIndex(i + 1);
+    };
+    u.onerror = function (e) {
+      if (e.error === "interrupted" || e.error === "canceled") return;
+      if (playing) speakIndex(i + 1);
+    };
+    synth.speak(u);
+  }
+
+  function startFrom(i) {
+    synth.cancel();
+    playing = true;
+    paused = false;
+    setButtons();
+    // slight delay: some engines drop the first utterance right after cancel()
+    setTimeout(function () { speakIndex(i); }, 60);
+  }
+
+  function stopAll() {
+    playing = false;
+    paused = false;
+    current = -1;
+    synth.cancel();
+    sentences.forEach(function (s) { s.el.classList.remove("active", "done"); });
+    setButtons();
+  }
+
+  playBtn.addEventListener("click", function () {
+    if (paused) { paused = false; synth.resume(); setButtons(); return; }
+    if (!sentences.length) return;
+    startFrom(current >= 0 ? current : 0);
+  });
+  pauseBtn.addEventListener("click", function () {
+    if (!playing) return;
+    if (paused) { paused = false; synth.resume(); }
+    else { paused = true; synth.pause(); }
+    setButtons();
+  });
+  stopBtn.addEventListener("click", stopAll);
+
+  rateRange.addEventListener("input", function () {
+    rateVal.textContent = parseFloat(rateRange.value).toFixed(2) + "×";
+  });
+  // rate/voice changes take effect from the next sentence
+  voiceSel.addEventListener("change", function () {
+    if (playing && !paused) { var i = current; synth.cancel(); setTimeout(function(){ speakIndex(i); }, 60); }
+  });
+  rateRange.addEventListener("change", function () {
+    if (playing && !paused) { var i = current; synth.cancel(); setTimeout(function(){ speakIndex(i); }, 60); }
+  });
+
+  // ---------- library ----------
+  function readLib() {
+    try {
+      var raw = localStorage.getItem(LS_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) { return []; }
+  }
+  function writeLib(list) {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(list)); } catch (e) { /* storage unavailable */ }
+  }
+
+  function renderLibrary() {
+    var list = readLib();
+    var box = $("libList");
+    box.innerHTML = "";
+    var all = [SAMPLE].concat(list);
+    if (!list.length) {
+      var d = document.createElement("div");
+      d.className = "lib-empty";
+      d.textContent = "저장한 동화가 아직 없습니다. 예시 동화로 먼저 들어보세요.";
+      box.appendChild(d);
+    }
+    all.forEach(function (st) {
+      var item = document.createElement("div");
+      item.className = "lib-item" + (st.id === currentStoryId ? " current" : "");
+      var t = document.createElement("button");
+      t.className = "t";
+      t.textContent = (st.id === "sample" ? "✦ " : "") + st.title;
+      t.title = st.title;
+      t.addEventListener("click", function () { renderStory(st); });
+      item.appendChild(t);
+      if (st.id !== "sample") {
+        var del = document.createElement("button");
+        del.className = "del";
+        del.textContent = "✕";
+        del.setAttribute("aria-label", "삭제: " + st.title);
+        del.addEventListener("click", function () {
+          writeLib(readLib().filter(function (x) { return x.id !== st.id; }));
+          if (currentStoryId === st.id) currentStoryId = null;
+          renderLibrary();
+        });
+        item.appendChild(del);
+      }
+      box.appendChild(item);
+    });
+  }
+
+  function grabEditor() {
+    var text = $("textInput").value.trim();
+    if (!text) return null;
+    var title = $("titleInput").value.trim();
+    if (!title) {
+      var first = splitSentences(text.split(/\n+/)[0])[0] || "제목 없는 동화";
+      title = first.length > 40 ? first.slice(0, 40) + "…" : first;
+    }
+    return { title: title, text: text };
+  }
+
+  $("loadBtn").addEventListener("click", function () {
+    var s = grabEditor();
+    if (!s) return;
+    s.id = "tmp-" + Date.now();
+    renderStory(s);
+    $("editorBox").open = false;
+  });
+
+  $("saveBtn").addEventListener("click", function () {
+    var s = grabEditor();
+    if (!s) return;
+    var list = readLib();
+    s.id = "s-" + Date.now();
+    list.unshift(s);
+    writeLib(list);
+    renderStory(s);
+    $("editorBox").open = false;
+  });
+
+  // ---------- init ----------
+  populateVoices();
+  if (typeof synth.onvoiceschanged !== "undefined") {
+    synth.onvoiceschanged = populateVoices;
+  }
+  renderStory(SAMPLE);
+  setButtons();
+  window.addEventListener("beforeunload", function () { synth.cancel(); });
+})();
+</script>
+</body>
+</html>
