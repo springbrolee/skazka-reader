@@ -176,7 +176,7 @@
   }
   button:hover { background: var(--line); }
   button:active { transform: translateY(1px); }
-  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .sent:focus-visible {
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, .sent:focus-visible, .title-sent:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
@@ -227,13 +227,14 @@
     padding-left: 6px;
   }
   .sent.done { color: var(--ink-soft); }
-  .hint {
-    font-size: 0.83rem;
-    color: var(--muted);
-    margin-top: 20px;
-    border-top: 1px dashed var(--line);
-    padding-top: 12px;
+  .story-title .title-sent {
+    cursor: pointer;
+    border-radius: 4px;
+    padding: 1px 4px;
+    transition: background 0.15s;
   }
+  .story-title .title-sent:hover { background: var(--accent-soft); }
+  .story-title .title-sent.active { background: var(--highlight-bg); }
   .warn {
     display: none;
     margin: 0 0 18px;
@@ -284,6 +285,60 @@
     line-height: 1.7;
   }
   .editor-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+  /* ---------- wikisource search ---------- */
+  .ws-search { display: flex; flex-direction: column; gap: 10px; }
+  .ws-search-row { display: flex; gap: 8px; }
+  .ws-search-row input { flex: 1; min-width: 0; }
+  .ws-search-row button { white-space: nowrap; }
+  .ws-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 0.8rem;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--ground);
+  }
+  .chip:hover { background: var(--accent-soft); }
+  .ws-notice { font-size: 0.82rem; color: var(--ink-soft); }
+  .ws-notice:empty { display: none; }
+  .ws-notice a { color: var(--accent); }
+  .ws-results { display: flex; flex-direction: column; gap: 6px; }
+  .ws-results:empty { display: none; }
+  .ws-item {
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    background: var(--ground);
+  }
+  .ws-item:hover { background: var(--accent-soft); }
+  .ws-item-title { font-weight: 700; font-size: 0.9rem; }
+  .ws-item-snippet {
+    font-size: 0.8rem;
+    color: var(--muted);
+    font-weight: 400;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .ws-msg { font-size: 0.85rem; color: var(--muted); padding: 6px 2px; }
+  .editor-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+    font-size: 0.78rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .editor-divider::before, .editor-divider::after {
+    content: "";
+    flex: 1;
+    border-top: 1px dashed var(--line);
+  }
 
   /* ---------- library ---------- */
   aside.library { padding: 16px; }
@@ -355,6 +410,16 @@
       <details class="editor card" id="editorBox">
         <summary>새 동화 입력</summary>
         <div class="editor-body">
+          <div class="ws-search">
+            <div class="ws-search-row">
+              <input type="text" id="wsQuery" placeholder="제목 검색 — 한글 칩을 누르거나 로마자로 입력 (예: kolobok)">
+              <button id="wsSearchBtn">위키문헌에서 검색</button>
+            </div>
+            <div class="ws-chips" id="wsChips"></div>
+            <div class="ws-notice" id="wsNotice"></div>
+            <div class="ws-results" id="wsResults"></div>
+          </div>
+          <div class="editor-divider"><span>직접 붙여넣기</span></div>
           <input type="text" id="titleInput" placeholder="동화 제목 (비우면 첫 문장이 제목이 됩니다)">
           <textarea id="textInput" placeholder="여기에 러시아어 동화 텍스트를 붙여넣으세요. 강세 기호(а́, о́ …)가 있어도 그대로 두면 됩니다 — 화면에는 표시되고, 낭독 시에는 자동으로 처리됩니다."></textarea>
           <div class="editor-actions">
@@ -385,7 +450,6 @@
         <h2 class="story-title" id="storyTitle"></h2>
         <div class="story-meta" id="storyMeta"></div>
         <div class="story-text" id="storyText"></div>
-        <div class="hint">문장을 클릭하면 그 문장부터 낭독합니다. 강세 기호가 붙은 텍스트도 발음 시 자동으로 정리되어 자연스럽게 읽힙니다.</div>
       </article>
     </main>
 
@@ -412,6 +476,7 @@
 
   // ---------- state ----------
   var sentences = [];      // [{text, el}]
+  var hasTitle = false;    // sentences[0] is the story title
   var current = -1;
   var playing = false;
   var paused = false;
@@ -444,11 +509,26 @@
   function renderStory(story) {
     stopAll();
     currentStoryId = story.id || null;
-    storyTitle.textContent = story.title || "";
     sentences = [];
+    hasTitle = false;
+    storyTitle.innerHTML = "";
+    if (story.title) {
+      var tSpan = document.createElement("span");
+      tSpan.className = "title-sent";
+      tSpan.textContent = story.title;
+      tSpan.tabIndex = 0;
+      tSpan.title = "클릭하면 처음부터 낭독";
+      tSpan.addEventListener("click", function () { startFrom(0); });
+      tSpan.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); startFrom(0); }
+      });
+      storyTitle.appendChild(tSpan);
+      sentences.push({ text: story.title, el: tSpan });
+      hasTitle = true;
+    }
     storyText.innerHTML = "";
     var paras = story.text.split(/\n+/);
-    var idx = 0;
+    var idx = sentences.length;
     paras.forEach(function (para) {
       var p = document.createElement("p");
       splitSentences(para).forEach(function (s) {
@@ -456,6 +536,7 @@
         span.className = "sent";
         span.textContent = s + " ";
         span.tabIndex = 0;
+        span.title = "클릭하면 여기부터 낭독";
         (function (i) {
           span.addEventListener("click", function () { startFrom(i); });
           span.addEventListener("keydown", function (e) {
@@ -468,7 +549,7 @@
       });
       if (p.childNodes.length) storyText.appendChild(p);
     });
-    storyMeta.textContent = sentences.length + "개 문장";
+    storyMeta.textContent = story.source ? "출처: " + story.source : "";
     renderLibrary();
   }
 
@@ -531,11 +612,19 @@
     if (v) { u.voice = v; u.lang = v.lang; }
     u.rate = parseFloat(rateRange.value);
     u.onend = function () {
-      if (playing && !paused) speakIndex(i + 1);
+      if (!playing || paused) return;
+      if (i === 0 && hasTitle) {
+        // breathing pause between title and first body sentence
+        setTimeout(function () { if (playing && !paused) speakIndex(1); }, 350);
+      } else {
+        speakIndex(i + 1);
+      }
     };
     u.onerror = function (e) {
       if (e.error === "interrupted" || e.error === "canceled") return;
-      if (playing) speakIndex(i + 1);
+      // defer: some engines fire error synchronously inside speak(),
+      // and advancing in the same call stack can overflow it
+      if (playing) setTimeout(function () { if (playing && !paused) speakIndex(i + 1); }, 0);
     };
     synth.speak(u);
   }
@@ -657,6 +746,181 @@
     writeLib(list);
     renderStory(s);
     $("editorBox").open = false;
+  });
+
+  // ---------- wikisource search ----------
+  var WS_API = "https://ru.wikisource.org/w/api.php";
+  var wsQuery = $("wsQuery"), wsSearchBtn = $("wsSearchBtn"),
+      wsResults = $("wsResults"), wsNotice = $("wsNotice");
+
+  var TRANSLIT_MULTI = [
+    ["shch", "щ"], ["sch", "щ"], ["kh", "х"], ["zh", "ж"], ["ch", "ч"],
+    ["sh", "ш"], ["ts", "ц"], ["yo", "ё"], ["jo", "ё"], ["yu", "ю"],
+    ["ju", "ю"], ["ya", "я"], ["ja", "я"], ["ye", "е"]
+  ];
+  var TRANSLIT_SINGLE = {
+    a: "а", b: "б", v: "в", g: "г", d: "д", e: "е", z: "з", i: "и",
+    j: "й", k: "к", l: "л", m: "м", n: "н", o: "о", p: "п", r: "р",
+    s: "с", t: "т", u: "у", f: "ф", h: "х", c: "ц", w: "в", "'": "ь"
+  };
+  var CYR_VOWELS = "аеёиоуыэюя";
+
+  function translitToCyrillic(s) {
+    var lower = s.toLowerCase();
+    var out = "";
+    var pos = 0;
+    outer: while (pos < lower.length) {
+      for (var m = 0; m < TRANSLIT_MULTI.length; m++) {
+        if (lower.startsWith(TRANSLIT_MULTI[m][0], pos)) {
+          out += TRANSLIT_MULTI[m][1];
+          pos += TRANSLIT_MULTI[m][0].length;
+          continue outer;
+        }
+      }
+      var ch = lower[pos];
+      if (ch === "x") out += "кс";
+      else if (ch === "y") out += CYR_VOWELS.indexOf(out.slice(-1)) >= 0 ? "й" : "ы";
+      else if (TRANSLIT_SINGLE[ch]) out += TRANSLIT_SINGLE[ch];
+      else out += ch;
+      pos++;
+    }
+    return out;
+  }
+
+  function wsFetchJson(url) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 10000);
+    return fetch(url, { signal: ctrl.signal })
+      .then(function (r) {
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return r.json();
+      })
+      .finally(function () { clearTimeout(timer); });
+  }
+
+  function wsShowMessage(msg) {
+    wsResults.innerHTML = "";
+    var d = document.createElement("div");
+    d.className = "ws-msg";
+    d.textContent = msg;
+    wsResults.appendChild(d);
+  }
+
+  function wsSearch(raw, noTranslit) {
+    var q = (raw || "").trim();
+    if (!q) return;
+    wsNotice.innerHTML = "";
+    var used = q;
+    if (!noTranslit && !/[Ѐ-ӿ]/.test(q)) {
+      var conv = translitToCyrillic(q);
+      if (conv !== q) {
+        used = conv;
+        var n = document.createElement("span");
+        n.textContent = "“" + q + "” → «" + conv + "» 로 검색했습니다. ";
+        var a = document.createElement("a");
+        a.href = "#";
+        a.textContent = "원래 입력 그대로 검색";
+        a.addEventListener("click", function (e) { e.preventDefault(); wsSearch(q, true); });
+        wsNotice.appendChild(n);
+        wsNotice.appendChild(a);
+      }
+    }
+    wsSearchBtn.disabled = true;
+    wsSearchBtn.textContent = "검색 중…";
+    var url = WS_API + "?action=query&list=search&srsearch=" + encodeURIComponent(used) +
+      "&srlimit=8&format=json&origin=*";
+    wsFetchJson(url).then(function (data) {
+      var hits = (data && data.query && data.query.search) || [];
+      if (!hits.length) {
+        wsShowMessage("검색 결과가 없습니다. 철자를 확인하거나 러시아어 원제로 검색해 보세요.");
+        return;
+      }
+      wsResults.innerHTML = "";
+      hits.forEach(function (h) {
+        var item = document.createElement("button");
+        item.type = "button";
+        item.className = "ws-item";
+        var t = document.createElement("span");
+        t.className = "ws-item-title";
+        t.textContent = h.title;
+        item.appendChild(t);
+        if (h.snippet) {
+          var tmp = document.createElement("div");
+          tmp.innerHTML = h.snippet;
+          var snippetText = tmp.textContent.trim();
+          if (snippetText) {
+            var sn = document.createElement("span");
+            sn.className = "ws-item-snippet";
+            sn.textContent = snippetText;
+            item.appendChild(sn);
+          }
+        }
+        item.addEventListener("click", function () { wsLoad(h.title); });
+        wsResults.appendChild(item);
+      });
+    }).catch(function () {
+      wsShowMessage("검색 중 오류가 발생했습니다. 네트워크 상태를 확인한 뒤 다시 시도해 주세요.");
+    }).finally(function () {
+      wsSearchBtn.disabled = false;
+      wsSearchBtn.textContent = "위키문헌에서 검색";
+    });
+  }
+
+  function wsLoad(pageTitle) {
+    // status goes to the notice line so the result list stays clickable
+    wsNotice.textContent = "«" + pageTitle + "» 불러오는 중…";
+    var url = WS_API + "?action=parse&page=" + encodeURIComponent(pageTitle) +
+      "&prop=text&format=json&origin=*";
+    wsFetchJson(url).then(function (data) {
+      var html = data && data.parse && data.parse.text && data.parse.text["*"];
+      if (!html) throw new Error("no content");
+      var doc = new DOMParser().parseFromString(html, "text/html");
+      var root = doc.querySelector(".mw-parser-output") || doc.body;
+      var parts = [];
+      root.querySelectorAll("p").forEach(function (p) {
+        if (p.closest("table") || p.closest(".ws-noexport") || p.closest("#headertemplate")) return;
+        p.querySelectorAll("sup.reference").forEach(function (s) { s.remove(); });
+        var t = p.textContent.replace(/\n+/g, " ").replace(/\s+/g, " ").trim();
+        if (t) parts.push(t);
+      });
+      var text = parts.join("\n").trim();
+      if (text.length < 200) {
+        wsNotice.textContent = "«" + pageTitle + "» 페이지는 본문이 없는 목차 페이지일 수 있습니다. 다른 항목을 선택해 보세요.";
+        return;
+      }
+      renderStory({ id: "ws-" + Date.now(), title: pageTitle, text: text, source: "ru.wikisource.org" });
+      $("titleInput").value = pageTitle;
+      $("textInput").value = text;
+      wsResults.innerHTML = "";
+      wsNotice.innerHTML = "";
+      $("editorBox").open = false;
+    }).catch(function () {
+      wsNotice.textContent = "원문을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.";
+    });
+  }
+
+  wsSearchBtn.addEventListener("click", function () { wsSearch(wsQuery.value, false); });
+  wsQuery.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") { e.preventDefault(); wsSearch(wsQuery.value, false); }
+  });
+
+  var QUICK_PICKS = [
+    ["Колобок", "콜로복"], ["Репка", "커다란 순무"], ["Теремок", "테레모크"],
+    ["Курочка Ряба", "암탉 랴바"], ["Гуси-лебеди", "거위 백조"], ["Маша и медведь", "마샤와 곰"],
+    ["Морозко", "모로즈코"], ["Царевна-лягушка", "개구리 공주"], ["Три медведя", "곰 세 마리"],
+    ["Иван-царевич и серый волк", "이반 왕자와 회색 늑대"]
+  ];
+  var wsChips = $("wsChips");
+  QUICK_PICKS.forEach(function (pair) {
+    var chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "chip";
+    chip.textContent = pair[0] + " (" + pair[1] + ")";
+    chip.addEventListener("click", function () {
+      wsQuery.value = pair[0];
+      wsSearch(pair[0], false);
+    });
+    wsChips.appendChild(chip);
   });
 
   // ---------- init ----------
